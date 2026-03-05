@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EFL Championship Playoffs: Does 8th Place Deserve a Shot?</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1f2d44;
+    --6th: #00d4ff;
+    --8th: #ff6b35;
+    --gap-low: #22c55e;
+    --gap-mid: #eab308;
+    --gap-high: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --accent: #00d4ff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Pitch texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      repeating-linear-gradient(0deg, transparent, transparent 40px, rgba(255,255,255,0.012) 40px, rgba(255,255,255,0.012) 41px),
+      repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(255,255,255,0.008) 40px, rgba(255,255,255,0.008) 41px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* HEADER */
+  header {
+    padding: 48px 0 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .title-block h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.4rem, 5vw, 4rem);
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: #fff;
+  }
+
+  .title-block h1 span {
+    color: var(--6th);
+  }
+
+  .title-block p {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 0.95rem;
+    max-width: 520px;
+    line-height: 1.6;
+    font-weight: 300;
+  }
+
+  /* LEGEND */
+  .legend {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    flex-shrink: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 20px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* STAT CARDS */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 36px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--card-accent, var(--accent));
+  }
+
+  .stat-card:hover {
+    border-color: var(--card-accent, var(--accent));
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2.6rem;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    color: var(--card-accent, var(--accent));
+  }
+
+  .stat-sub {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  /* SECTION LABELS */
+  .section-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.5rem;
+    letter-spacing: 0.05em;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+
+  /* CHART PANELS */
+  .chart-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .chart-desc {
+    font-size: 0.85rem;
+    color: var(--muted);
+    max-width: 480px;
+    line-height: 1.5;
+  }
+
+  /* GAP FILTER */
+  .gap-filter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 16px;
+    flex-shrink: 0;
+  }
+
+  .gap-filter label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .gap-filter input[type="range"] {
+    width: 100px;
+    accent-color: var(--accent);
+  }
+
+  #gap-value {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--accent);
+    min-width: 28px;
+    text-align: right;
+  }
+
+  /* TOOLTIP */
+  .tooltip {
+    position: fixed;
+    background: #1e293b;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 0.82rem;
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.15s;
+    line-height: 1.7;
+    min-width: 160px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+
+  .tooltip.visible { opacity: 1; }
+
+  .tooltip-season {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.1rem;
+    letter-spacing: 0.05em;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+
+  .tooltip-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .tooltip-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  /* DUMBBELL */
+  .dumbbell-axis text {
+    fill: var(--muted);
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .dumbbell-axis line, .dumbbell-axis path {
+    stroke: var(--border);
+  }
+
+  .dumbbell-connector {
+    stroke-width: 2;
+    opacity: 0.7;
+  }
+
+  .dumbbell-dot {
+    cursor: pointer;
+    transition: r 0.2s;
+  }
+
+  /* HISTOGRAM */
+  .hist-bar {
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+
+  .hist-bar:hover { opacity: 0.85; }
+
+  /* GAP THRESHOLD line */
+  .threshold-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    fill: var(--gap-low);
+  }
+
+  /* TWO COLUMN */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+
+  @media (max-width: 720px) {
+    .two-col { grid-template-columns: 1fr; }
+    .header-inner { flex-direction: column; }
+  }
+
+  /* SCATTER */
+  .scatter-dot {
+    cursor: pointer;
+    transition: r 0.15s, opacity 0.15s;
+  }
+
+  /* FOOTER */
+  footer {
+    border-top: 1px solid var(--border);
+    margin-top: 48px;
+    padding: 24px 0;
+    color: var(--muted);
+    font-size: 0.8rem;
+    display: flex;
+    gap: 16px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .highlight-band {
+    fill: rgba(0, 212, 255, 0.04);
+  }
+
+  /* Animated entrance */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .chart-panel {
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .chart-panel:nth-child(2) { animation-delay: 0.1s; }
+  .chart-panel:nth-child(3) { animation-delay: 0.2s; }
+
+  .verdict-banner {
+    background: linear-gradient(135deg, rgba(0,212,255,0.08), rgba(255,107,53,0.06));
+    border: 1px solid rgba(0,212,255,0.25);
+    border-radius: 14px;
+    padding: 24px 28px;
+    margin-bottom: 24px;
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .verdict-icon {
+    font-size: 2.4rem;
+    flex-shrink: 0;
+  }
+
+  .verdict-text strong {
+    display: block;
+    font-size: 1rem;
+    color: var(--6th);
+    margin-bottom: 4px;
+  }
+
+  .verdict-text p {
+    font-size: 0.88rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<div class="tooltip" id="tooltip"></div>
+
+<div class="container">
+  <header>
+    <div class="header-inner">
+      <div class="title-block">
+        <h1>IS 8TH PLACE <span>TOO WEAK</span><br>FOR THE PLAYOFFS?</h1>
+        <p>36 seasons of EFL Championship data (1988–89 to 2023–24) show the true points gap between 6th and 8th place — and it might surprise you.</p>
+      </div>
+      <div class="legend">
+        <div class="legend-item">
+          <div class="legend-dot" style="background:var(--6th)"></div>
+          6th Place
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:var(--8th)"></div>
+          8th Place
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:var(--gap-low); border-radius:2px; width:24px; height:4px;"></div>
+          Gap ≤ 3 pts
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- STAT CARDS -->
+  <div class="stats-row" id="stats-row"></div>
+
+  <!-- VERDICT BANNER -->
+  <div class="verdict-banner">
+    <div class="verdict-icon">⚽</div>
+    <div class="verdict-text">
+      <strong>The average gap between 6th and 8th is just 5 points</strong>
+      <p>That's fewer than 2 wins. In <span id="within3-count">—</span> of 37 seasons, the gap was 3 points or fewer — literally one result separating the teams. 
+         The new playoff format is not the wild experiment critics suggest.</p>
+    </div>
+  </div>
+
+  <!-- DUMBBELL CHART -->
+  <div class="chart-panel">
+    <div class="chart-header">
+      <div>
+        <div class="section-label">Season by Season</div>
+        <div class="section-title">6TH vs 8TH PLACE POINTS</div>
+        <div class="chart-desc">Each season shown as a pair of connected dots. Shorter lines = smaller gap. Green lines indicate a gap of 3 points or fewer.</div>
+      </div>
+      <div class="gap-filter">
+        <label>Highlight gap ≤</label>
+        <input type="range" id="gap-slider" min="1" max="12" value="3" step="1">
+        <span id="gap-value">3</span>
+        <label>pts</label>
+      </div>
+    </div>
+    <svg id="dumbbell"></svg>
+  </div>
+
+  <!-- TWO CHARTS ROW -->
+  <div class="two-col">
+    <!-- HISTOGRAM -->
+    <div class="chart-panel" style="animation-delay:0.15s">
+      <div class="chart-header">
+        <div>
+          <div class="section-label">Distribution</div>
+          <div class="section-title">GAP FREQUENCY</div>
+          <div class="chart-desc">How often does each gap size occur? Most seasons cluster in the 1–6 range.</div>
+        </div>
+      </div>
+      <svg id="histogram"></svg>
+    </div>
+
+    <!-- SCATTER -->
+    <div class="chart-panel" style="animation-delay:0.2s">
+      <div class="chart-header">
+        <div>
+          <div class="section-label">Correlation</div>
+          <div class="section-title">6TH vs 8TH: TRACKING TOGETHER?</div>
+          <div class="chart-desc">If both teams track similarly, it shows weak seasons are weak throughout — not that 8th is uniquely poor.</div>
+        </div>
+      </div>
+      <svg id="scatter"></svg>
+    </div>
+  </div>
+
+  <!-- TREND CHART -->
+  <div class="chart-panel" style="animation-delay:0.25s">
+    <div class="chart-header">
+      <div>
+        <div class="section-label">Over Time</div>
+        <div class="section-title">HAS THE GAP CHANGED?</div>
+        <div class="chart-desc">Rolling 5-season average of the points gap. A stable or shrinking gap strengthens the case for including 8th place.</div>
+      </div>
+    </div>
+    <svg id="trend"></svg>
+  </div>
+
+  <footer>
+    <span>Data: EFL Championship, 1988–89 to 2024–25 (37 seasons of four-team playoff format)</span>
+    <span>3 pts for a win · 1 pt for a draw · 0 for a loss</span>
+  </footer>
+</div>
+
+<script>
+const raw = [
+  {season:"1988-89",s6:76,s8:73,diff:3},{season:"1989-90",s6:74,s8:71,diff:3},
+  {season:"1990-91",s6:69,s8:67,diff:2},{season:"1991-92",s6:74,s8:69,diff:5},
+  {season:"1992-93",s6:76,s8:66,diff:10},{season:"1993-94",s6:71,s8:68,diff:3},
+  {season:"1994-95",s6:76,s8:70,diff:6},{season:"1995-96",s6:71,s8:63,diff:8},
+  {season:"1996-97",s6:71,s8:67,diff:4},{season:"1997-98",s6:74,s8:65,diff:9},
+  {season:"1998-99",s6:76,s8:67,diff:9},{season:"1999-00",s6:76,s8:74,diff:2},
+  {season:"2000-01",s6:74,s8:69,diff:5},{season:"2001-02",s6:75,s8:72,diff:3},
+  {season:"2002-03",s6:74,s8:69,diff:5},{season:"2003-04",s6:73,s8:71,diff:2},
+  {season:"2004-05",s6:73,s8:67,diff:6},{season:"2005-06",s6:75,s8:63,diff:12},
+  {season:"2006-07",s6:75,s8:73,diff:2},{season:"2007-08",s6:70,s8:69,diff:1},
+  {season:"2008-09",s6:74,s8:68,diff:6},{season:"2009-10",s6:70,s8:65,diff:5},
+  {season:"2010-11",s6:75,s8:68,diff:7},{season:"2011-12",s6:75,s8:68,diff:7},
+  {season:"2012-13",s6:68,s8:67,diff:1},{season:"2013-14",s6:72,s8:70,diff:2},
+  {season:"2014-15",s6:78,s8:77,diff:1},{season:"2015-16",s6:74,s8:68,diff:6},
+  {season:"2016-17",s6:80,s8:70,diff:10},{season:"2017-18",s6:75,s8:72,diff:3},
+  {season:"2018-19",s6:74,s8:70,diff:4},{season:"2019-20",s6:70,s8:68,diff:2},
+  {season:"2020-21",s6:77,s8:68,diff:9},{season:"2021-22",s6:75,s8:69,diff:6},
+  {season:"2022-23",s6:69,s8:68,diff:1},{season:"2023-24",s6:73,s8:69,diff:4},
+  {season:"2024-25",s6:68,s8:66,diff:2}
+];
+
+const tooltip = document.getElementById('tooltip');
+let currentHighlight = 3;
+
+function showTip(html, e) {
+  tooltip.innerHTML = html;
+  tooltip.classList.add('visible');
+  moveTip(e);
+}
+
+function moveTip(e) {
+  const x = e.clientX + 16;
+  const y = e.clientY - 10;
+  tooltip.style.left = Math.min(x, window.innerWidth - 200) + 'px';
+  tooltip.style.top = y + 'px';
+}
+
+function hideTip() { tooltip.classList.remove('visible'); }
+
+// ---- STAT CARDS ----
+function buildStats() {
+  const diffs = raw.map(d => d.diff);
+  const avg = Math.round(diffs.reduce((a,b)=>a+b,0)/diffs.length);
+  const min = Math.min(...diffs);
+  const max = Math.max(...diffs);
+  const within3 = diffs.filter(d => d <= 3).length;
+  const within6 = diffs.filter(d => d <= 6).length;
+
+  document.getElementById('within3-count').textContent = within3;
+
+  const cards = [
+    { label: 'Avg points gap', value: avg, sub: 'Fewer than 2 wins separate the teams', accent: 'var(--6th)' },
+    { label: 'Seasons gap ≤ 3pts', value: within3, sub: `of 37 seasons — ${Math.round(within3/37*100)}% of the time`, accent: 'var(--gap-low)' },
+    { label: 'Seasons gap ≤ 6pts', value: within6, sub: `of 37 seasons — ${Math.round(within6/37*100)}% of the time`, accent: 'var(--gap-mid)' },
+    { label: 'Largest ever gap', value: max, sub: '2005–06 season (Crystal Palace 6th, Coventry 8th)', accent: 'var(--gap-high)' },
+    { label: 'Smallest ever gap', value: min, sub: 'Four seasons with just 1 point gap', accent: 'var(--8th)' },
+  ];
+
+  const row = document.getElementById('stats-row');
+  cards.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'stat-card';
+    el.style.setProperty('--card-accent', c.accent);
+    el.innerHTML = `<div class="stat-label">${c.label}</div><div class="stat-value">${c.value}</div><div class="stat-sub">${c.sub}</div>`;
+    row.appendChild(el);
+  });
+}
+
+// ---- GAP COLOR ----
+function gapColor(diff, threshold) {
+  if (diff <= threshold) return 'var(--gap-low)';
+  if (diff <= 6) return 'var(--gap-mid)';
+  return 'var(--gap-high)';
+}
+
+// ---- DUMBBELL ----
+function buildDumbbell(threshold) {
+  const container = document.getElementById('dumbbell').parentElement;
+  const W = container.clientWidth - 56;
+  const H = Math.max(440, raw.length * 11.5);
+  const margin = { top: 20, right: 60, bottom: 30, left: 64 };
+  const iw = W - margin.left - margin.right;
+  const ih = H - margin.top - margin.bottom;
+
+  const svg = d3.select('#dumbbell')
+    .attr('width', W).attr('height', H);
+  svg.selectAll('*').remove();
+
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const allPts = raw.flatMap(d => [d.s6, d.s8]);
+  const xScale = d3.scaleLinear().domain([d3.min(allPts)-3, d3.max(allPts)+3]).range([0, iw]);
+  const yScale = d3.scaleBand().domain(raw.map(d=>d.season)).range([0, ih]).padding(0.3);
+
+  // Grid lines
+  g.append('g').attr('class','dumbbell-axis')
+    .call(d3.axisTop(xScale).ticks(8).tickSize(-ih).tickFormat(d=>d))
+    .call(a => a.select('.domain').remove())
+    .call(a => a.selectAll('.tick line').attr('stroke','var(--border)').attr('stroke-dasharray','3,4'))
+    .call(a => a.selectAll('.tick text').attr('dy','-6'));
+
+  // Y axis
+  g.append('g').attr('class','dumbbell-axis')
+    .call(d3.axisLeft(yScale).tickSize(0).tickPadding(8))
+    .call(a => a.select('.domain').remove())
+    .call(a => a.selectAll('.tick text').style('font-family','DM Mono, monospace').attr('font-size',10));
+
+  // Connectors
+  g.selectAll('.connector').data(raw).enter()
+    .append('line').attr('class','dumbbell-connector')
+    .attr('x1', d=>xScale(d.s8)).attr('x2', d=>xScale(d.s6))
+    .attr('y1', d=>yScale(d.season)+yScale.bandwidth()/2)
+    .attr('y2', d=>yScale(d.season)+yScale.bandwidth()/2)
+    .attr('stroke', d => gapColor(d.diff, threshold))
+    .attr('stroke-width', d => d.diff <= threshold ? 2.5 : 1.5)
+    .attr('opacity', d => d.diff <= threshold ? 0.9 : 0.5);
+
+  // 8th dots
+  g.selectAll('.dot8').data(raw).enter()
+    .append('circle').attr('class','dumbbell-dot dot8')
+    .attr('cx', d=>xScale(d.s8))
+    .attr('cy', d=>yScale(d.season)+yScale.bandwidth()/2)
+    .attr('r', 5).attr('fill','var(--8th)')
+    .attr('stroke','var(--bg)').attr('stroke-width',1.5)
+    .on('mousemove', (e,d) => {
+      showTip(`<div class="tooltip-season">${d.season}</div>
+        <div class="tooltip-row"><span><span class="tooltip-dot" style="background:var(--6th)"></span>6th place</span><strong>${d.s6} pts</strong></div>
+        <div class="tooltip-row"><span><span class="tooltip-dot" style="background:var(--8th)"></span>8th place</span><strong>${d.s8} pts</strong></div>
+        <div class="tooltip-row" style="margin-top:4px;border-top:1px solid var(--border);padding-top:4px"><span>Gap</span><strong style="color:${gapColor(d.diff,threshold)}">${d.diff} pts</strong></div>`, e);
+    })
+    .on('mouseleave', hideTip);
+
+  // 6th dots
+  g.selectAll('.dot6').data(raw).enter()
+    .append('circle').attr('class','dumbbell-dot dot6')
+    .attr('cx', d=>xScale(d.s6))
+    .attr('cy', d=>yScale(d.season)+yScale.bandwidth()/2)
+    .attr('r', 5).attr('fill','var(--6th)')
+    .attr('stroke','var(--bg)').attr('stroke-width',1.5)
+    .on('mousemove', (e,d) => {
+      showTip(`<div class="tooltip-season">${d.season}</div>
+        <div class="tooltip-row"><span><span class="tooltip-dot" style="background:var(--6th)"></span>6th place</span><strong>${d.s6} pts</strong></div>
+        <div class="tooltip-row"><span><span class="tooltip-dot" style="background:var(--8th)"></span>8th place</span><strong>${d.s8} pts</strong></div>
+        <div class="tooltip-row" style="margin-top:4px;border-top:1px solid var(--border);padding-top:4px"><span>Gap</span><strong style="color:${gapColor(d.diff,threshold)}">${d.diff} pts</strong></div>`, e);
+    })
+    .on('mouseleave', hideTip);
+
+  // Gap labels on right
+  g.selectAll('.gap-label').data(raw).enter()
+    .append('text')
+    .attr('x', iw + 8)
+    .attr('y', d=>yScale(d.season)+yScale.bandwidth()/2+4)
+    .attr('font-size', 10)
+    .attr('font-family','DM Mono, monospace')
+    .attr('fill', d => gapColor(d.diff, threshold))
+    .text(d => `+${d.diff}`);
+}
+
+// ---- HISTOGRAM ----
+function buildHistogram() {
+  const container = document.getElementById('histogram').parentElement;
+  const W = container.clientWidth - 56;
+  const H = 240;
+  const margin = { top: 16, right: 20, bottom: 40, left: 44 };
+  const iw = W - margin.left - margin.right;
+  const ih = H - margin.top - margin.bottom;
+
+  const svg = d3.select('#histogram').attr('width', W).attr('height', H);
+  svg.selectAll('*').remove();
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  // Count by diff value
+  const counts = d3.rollup(raw, v=>v.length, d=>d.diff);
+  const data = Array.from(counts, ([diff, count]) => ({diff, count})).sort((a,b)=>a.diff-b.diff);
+
+  const xScale = d3.scaleBand().domain(data.map(d=>d.diff)).range([0,iw]).padding(0.2);
+  const yScale = d3.scaleLinear().domain([0, d3.max(data, d=>d.count)+0.5]).range([ih,0]);
+
+  // Axes
+  g.append('g').attr('transform',`translate(0,${ih})`)
+    .call(d3.axisBottom(xScale).tickFormat(d=>`${d}pt`))
+    .call(a=>a.select('.domain').attr('stroke','var(--border)'))
+    .call(a=>a.selectAll('.tick line').remove())
+    .call(a=>a.selectAll('.tick text').attr('fill','var(--muted)').attr('font-size',11).attr('font-family','DM Mono, monospace'));
+
+  g.append('g')
+    .call(d3.axisLeft(yScale).ticks(4).tickFormat(d=>d===0?'':d+' seasons'))
+    .call(a=>a.select('.domain').remove())
+    .call(a=>a.selectAll('.tick line').attr('stroke','var(--border)').attr('x2',iw))
+    .call(a=>a.selectAll('.tick text').attr('fill','var(--muted)').attr('font-size',10).attr('x',-6));
+
+  // Bars
+  g.selectAll('.hist-bar').data(data).enter()
+    .append('rect').attr('class','hist-bar')
+    .attr('x', d=>xScale(d.diff))
+    .attr('y', d=>yScale(d.count))
+    .attr('width', xScale.bandwidth())
+    .attr('height', d=>ih-yScale(d.count))
+    .attr('fill', d => gapColor(d.diff, 3))
+    .attr('rx', 3)
+    .on('mousemove', (e,d) => {
+      showTip(`<div class="tooltip-season">Gap: ${d.diff} point${d.diff>1?'s':''}</div>
+        <div class="tooltip-row"><span>Seasons</span><strong>${d.count}</strong></div>
+        <div class="tooltip-row"><span>% of total</span><strong>${Math.round(d.count/36*100)}%</strong></div>`, e);
+    })
+    .on('mouseleave', hideTip);
+
+  // Count labels
+  g.selectAll('.bar-label').data(data).enter()
+    .append('text')
+    .attr('x', d=>xScale(d.diff)+xScale.bandwidth()/2)
+    .attr('y', d=>yScale(d.count)-5)
+    .attr('text-anchor','middle')
+    .attr('font-size',11).attr('fill','var(--text)')
+    .attr('font-family','DM Mono, monospace')
+    .text(d=>d.count);
+
+  // Average line
+  const avg = d3.mean(raw, d=>d.diff);
+  const avgX = xScale(Math.round(avg)) + xScale.bandwidth()/2;
+  g.append('line')
+    .attr('x1',avgX).attr('x2',avgX).attr('y1',0).attr('y2',ih)
+    .attr('stroke','var(--6th)').attr('stroke-width',1.5).attr('stroke-dasharray','5,4');
+  g.append('text')
+    .attr('x',avgX+5).attr('y',10).attr('fill','var(--6th)')
+    .attr('font-size',10).attr('font-family','DM Mono, monospace')
+    .text(`avg ${avg.toFixed(1)}pts`);
+}
+
+// ---- SCATTER ----
+function buildScatter() {
+  const container = document.getElementById('scatter').parentElement;
+  const W = container.clientWidth - 56;
+  const H = 240;
+  const margin = { top: 16, right: 20, bottom: 40, left: 44 };
+  const iw = W - margin.left - margin.right;
+  const ih = H - margin.top - margin.bottom;
+
+  const svg = d3.select('#scatter').attr('width', W).attr('height', H);
+  svg.selectAll('*').remove();
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const allPts = raw.flatMap(d=>[d.s6,d.s8]);
+  const ext = [d3.min(allPts)-2, d3.max(allPts)+2];
+  const xScale = d3.scaleLinear().domain(ext).range([0,iw]);
+  const yScale = d3.scaleLinear().domain(ext).range([ih,0]);
+
+  // Diagonal reference line
+  g.append('line')
+    .attr('x1',xScale(ext[0])).attr('y1',yScale(ext[0]))
+    .attr('x2',xScale(ext[1])).attr('y2',yScale(ext[1]))
+    .attr('stroke','var(--border)').attr('stroke-width',1).attr('stroke-dasharray','5,4');
+
+  // Axes
+  g.append('g').attr('transform',`translate(0,${ih})`)
+    .call(d3.axisBottom(xScale).ticks(5))
+    .call(a=>a.select('.domain').attr('stroke','var(--border)'))
+    .call(a=>a.selectAll('.tick line').remove())
+    .call(a=>a.selectAll('.tick text').attr('fill','var(--muted)').attr('font-size',10).attr('font-family','DM Mono, monospace'));
+
+  g.append('g')
+    .call(d3.axisLeft(yScale).ticks(5))
+    .call(a=>a.select('.domain').remove())
+    .call(a=>a.selectAll('.tick line').attr('stroke','var(--border)').attr('x2',iw))
+    .call(a=>a.selectAll('.tick text').attr('fill','var(--muted)').attr('font-size',10).attr('font-family','DM Mono, monospace'));
+
+  // Axis labels
+  g.append('text').attr('x',iw/2).attr('y',ih+32).attr('text-anchor','middle')
+    .attr('fill','var(--muted)').attr('font-size',10).text('8th place points →');
+  g.append('text').attr('transform','rotate(-90)').attr('x',-ih/2).attr('y',-32)
+    .attr('text-anchor','middle').attr('fill','var(--muted)').attr('font-size',10).text('6th place points →');
+
+  // Dots
+  g.selectAll('.scatter-dot').data(raw).enter()
+    .append('circle').attr('class','scatter-dot')
+    .attr('cx', d=>xScale(d.s8))
+    .attr('cy', d=>yScale(d.s6))
+    .attr('r', 5)
+    .attr('fill', d=>gapColor(d.diff,3))
+    .attr('stroke','var(--bg)').attr('stroke-width',1.5)
+    .attr('opacity',0.85)
+    .on('mousemove', (e,d) => {
+      showTip(`<div class="tooltip-season">${d.season}</div>
+        <div class="tooltip-row"><span><span class="tooltip-dot" style="background:var(--6th)"></span>6th</span><strong>${d.s6} pts</strong></div>
+        <div class="tooltip-row"><span><span class="tooltip-dot" style="background:var(--8th)"></span>8th</span><strong>${d.s8} pts</strong></div>
+        <div class="tooltip-row"><span>Gap</span><strong style="color:${gapColor(d.diff,3)}">${d.diff} pts</strong></div>`, e);
+    })
+    .on('mouseleave', hideTip);
+}
+
+// ---- TREND ----
+function buildTrend() {
+  const container = document.getElementById('trend').parentElement;
+  const W = container.clientWidth - 56;
+  const H = 200;
+  const margin = { top: 20, right: 20, bottom: 36, left: 44 };
+  const iw = W - margin.left - margin.right;
+  const ih = H - margin.top - margin.bottom;
+
+  const svg = d3.select('#trend').attr('width', W).attr('height', H);
+  svg.selectAll('*').remove();
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  // Rolling 5 avg
+  const rolling = raw.map((d,i) => {
+    const slice = raw.slice(Math.max(0,i-2), Math.min(raw.length,i+3));
+    return { season: d.season, avg: d3.mean(slice, s=>s.diff) };
+  });
+
+  const xScale = d3.scalePoint().domain(raw.map(d=>d.season)).range([0,iw]);
+  const yScale = d3.scaleLinear().domain([0, 14]).range([ih,0]);
+
+  // Highlight ≤3 band
+  g.append('rect').attr('x',0).attr('y',yScale(3)).attr('width',iw).attr('height',yScale(0)-yScale(3))
+    .attr('fill','rgba(34,197,94,0.07)');
+  g.append('text').attr('x',4).attr('y',yScale(3)-4).attr('font-size',9)
+    .attr('fill','var(--gap-low)').attr('font-family','DM Mono, monospace').text('≤ 3 pts zone');
+
+  // Axes
+  const ticks = raw.filter((_,i)=>i%5===0).map(d=>d.season);
+  g.append('g').attr('transform',`translate(0,${ih})`)
+    .call(d3.axisBottom(xScale).tickValues(ticks))
+    .call(a=>a.select('.domain').attr('stroke','var(--border)'))
+    .call(a=>a.selectAll('.tick line').remove())
+    .call(a=>a.selectAll('.tick text').attr('fill','var(--muted)').attr('font-size',9).attr('font-family','DM Mono, monospace'));
+
+  g.append('g')
+    .call(d3.axisLeft(yScale).ticks(5).tickFormat(d=>d+'pt'))
+    .call(a=>a.select('.domain').remove())
+    .call(a=>a.selectAll('.tick line').attr('stroke','var(--border)').attr('x2',iw))
+    .call(a=>a.selectAll('.tick text').attr('fill','var(--muted)').attr('font-size',10).attr('font-family','DM Mono, monospace'));
+
+  // Raw diff dots
+  g.selectAll('.trend-dot').data(raw).enter()
+    .append('circle')
+    .attr('cx', d=>xScale(d.season))
+    .attr('cy', d=>yScale(d.diff))
+    .attr('r', 3.5)
+    .attr('fill', d=>gapColor(d.diff,3))
+    .attr('opacity',0.6)
+    .on('mousemove', (e,d) => {
+      showTip(`<div class="tooltip-season">${d.season}</div>
+        <div class="tooltip-row"><span>Gap</span><strong style="color:${gapColor(d.diff,3)}">${d.diff} pts</strong></div>
+        <div class="tooltip-row"><span>6th</span><strong>${d.s6} pts</strong></div>
+        <div class="tooltip-row"><span>8th</span><strong>${d.s8} pts</strong></div>`, e);
+    })
+    .on('mouseleave', hideTip);
+
+  // Rolling line
+  const line = d3.line().x(d=>xScale(d.season)).y(d=>yScale(d.avg)).curve(d3.curveCatmullRom);
+  g.append('path').datum(rolling)
+    .attr('fill','none').attr('stroke','var(--6th)').attr('stroke-width',2.5)
+    .attr('d', line);
+}
+
+// ---- SLIDER ----
+document.getElementById('gap-slider').addEventListener('input', function() {
+  currentHighlight = +this.value;
+  document.getElementById('gap-value').textContent = currentHighlight;
+  buildDumbbell(currentHighlight);
+});
+
+// ---- INIT ----
+function init() {
+  buildStats();
+  buildDumbbell(3);
+  buildHistogram();
+  buildScatter();
+  buildTrend();
+}
+
+init();
+
+window.addEventListener('resize', () => {
+  buildDumbbell(currentHighlight);
+  buildHistogram();
+  buildScatter();
+  buildTrend();
+});
+</script>
+</body>
+</html>
